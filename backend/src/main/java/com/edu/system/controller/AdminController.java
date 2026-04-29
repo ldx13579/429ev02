@@ -4,16 +4,25 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.edu.system.common.Result;
 import com.edu.system.entity.Classroom;
 import com.edu.system.entity.Course;
+import com.edu.system.entity.Evaluation;
+import com.edu.system.entity.Program;
+import com.edu.system.entity.ProgramCourse;
 import com.edu.system.entity.Schedule;
 import com.edu.system.entity.User;
+import com.edu.system.entity.Warning;
 import com.edu.system.service.ClassroomService;
 import com.edu.system.service.CourseService;
+import com.edu.system.service.EvaluationService;
+import com.edu.system.service.ProgramService;
 import com.edu.system.service.ScheduleService;
 import com.edu.system.service.UserService;
+import com.edu.system.service.WarningService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/admin")
@@ -30,6 +39,15 @@ public class AdminController {
 
     @Autowired
     private ClassroomService classroomService;
+
+    @Autowired
+    private ProgramService programService;
+
+    @Autowired
+    private EvaluationService evaluationService;
+
+    @Autowired
+    private WarningService warningService;
 
     @GetMapping("/users")
     public Result<Page<User>> getUserList(
@@ -214,5 +232,108 @@ public class AdminController {
     public Result<String> deleteClassroom(@PathVariable Long id) {
         boolean result = classroomService.deleteClassroom(id);
         return result ? Result.success("教室删除成功") : Result.error("教室删除失败");
+    }
+
+    @GetMapping("/programs")
+    public Result<Page<Program>> getProgramList(
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "10") int size,
+            @RequestParam(required = false) String major,
+            @RequestParam(required = false) String grade) {
+        Page<Program> programPage = programService.getProgramPage(page, size, major, grade);
+        return Result.success(programPage);
+    }
+
+    @GetMapping("/programs/{id}")
+    public Result<Program> getProgramById(@PathVariable Long id) {
+        Program program = programService.getProgramById(id);
+        return Result.success(program);
+    }
+
+    @PostMapping("/programs")
+    public Result<String> addProgram(@RequestBody Program program) {
+        try {
+            boolean result = programService.addProgram(program);
+            return result ? Result.success("培养方案添加成功") : Result.error("培养方案添加失败");
+        } catch (Exception e) {
+            return Result.error(e.getMessage());
+        }
+    }
+
+    @PutMapping("/programs")
+    public Result<String> updateProgram(@RequestBody Program program) {
+        try {
+            boolean result = programService.updateProgram(program);
+            return result ? Result.success("培养方案更新成功") : Result.error("培养方案更新失败");
+        } catch (Exception e) {
+            return Result.error(e.getMessage());
+        }
+    }
+
+    @DeleteMapping("/programs/{id}")
+    public Result<String> deleteProgram(@PathVariable Long id) {
+        boolean result = programService.deleteProgram(id);
+        return result ? Result.success("培养方案删除成功") : Result.error("培养方案删除失败");
+    }
+
+    @GetMapping("/programs/{id}/courses")
+    public Result<List<ProgramCourse>> getProgramCourses(@PathVariable Long id) {
+        List<ProgramCourse> courses = programService.getProgramCourses(id);
+        return Result.success(courses);
+    }
+
+    @PostMapping("/programs/courses")
+    public Result<String> addProgramCourse(@RequestBody ProgramCourse programCourse) {
+        try {
+            boolean result = programService.addProgramCourse(programCourse);
+            return result ? Result.success("课程添加成功") : Result.error("课程添加失败");
+        } catch (Exception e) {
+            return Result.error(e.getMessage());
+        }
+    }
+
+    @DeleteMapping("/programs/courses/{id}")
+    public Result<String> deleteProgramCourse(@PathVariable Long id) {
+        boolean result = programService.deleteProgramCourse(id);
+        return result ? Result.success("课程删除成功") : Result.error("课程删除失败");
+    }
+
+    @GetMapping("/evaluations")
+    public Result<Page<Evaluation>> getEvaluationList(
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "10") int size,
+            @RequestParam(required = false) Long teacherId,
+            @RequestParam(required = false) Long courseId,
+            @RequestParam(required = false) String semester) {
+        Page<Evaluation> evaluationPage = evaluationService.getEvaluationPage(page, size, teacherId, courseId, semester);
+        return Result.success(evaluationPage);
+    }
+
+    @GetMapping("/evaluations/teacher/{teacherId}")
+    public Result<Map<String, Object>> getTeacherEvaluations(@PathVariable Long teacherId) {
+        List<Evaluation> evaluations = evaluationService.getEvaluationsByTeacher(teacherId);
+        Double avgScore = evaluationService.getTeacherAvgScore(teacherId);
+        
+        Map<String, Object> result = new HashMap<>();
+        result.put("evaluations", evaluations);
+        result.put("avgScore", avgScore != null ? avgScore : 0.0);
+        return Result.success(result);
+    }
+
+    @GetMapping("/warnings")
+    public Result<Page<Warning>> getWarningList(
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "10") int size,
+            @RequestParam(required = false) Long studentId,
+            @RequestParam(required = false) String warningType,
+            @RequestParam(required = false) Integer isRead) {
+        Page<Warning> warningPage = warningService.getWarningPage(page, size, studentId, warningType, isRead);
+        return Result.success(warningPage);
+    }
+
+    @PostMapping("/warnings/check-all")
+    public Result<String> runAutomaticWarningCheck() {
+        warningService.runAutomaticWarningCheck();
+        return Result.success("自动预警检查完成");
     }
 }

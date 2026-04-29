@@ -3,11 +3,15 @@ package com.edu.system.controller;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.edu.system.common.Result;
 import com.edu.system.entity.Course;
+import com.edu.system.entity.Evaluation;
 import com.edu.system.entity.Grade;
 import com.edu.system.entity.StudentCourse;
+import com.edu.system.entity.Warning;
 import com.edu.system.service.CourseService;
+import com.edu.system.service.EvaluationService;
 import com.edu.system.service.GradeService;
 import com.edu.system.service.StudentCourseService;
+import com.edu.system.service.WarningService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -30,6 +34,12 @@ public class StudentController {
 
     @Autowired
     private GradeService gradeService;
+
+    @Autowired
+    private EvaluationService evaluationService;
+
+    @Autowired
+    private WarningService warningService;
 
     private Long getCurrentUserId() {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
@@ -118,5 +128,82 @@ public class StudentController {
             @RequestParam(required = false) String courseName) {
         Page<Course> coursePage = courseService.getCoursePage(page, size, courseName, null);
         return Result.success(coursePage);
+    }
+
+    @GetMapping("/evaluation/evaluable-courses")
+    public Result<List<StudentCourse>> getEvaluableCourses(
+            @RequestParam(required = false) String semester) {
+        Long studentId = getCurrentUserId();
+        if (studentId == null) {
+            return Result.error("用户未登录");
+        }
+        List<StudentCourse> courses = evaluationService.getEvaluableCourses(studentId, semester);
+        return Result.success(courses);
+    }
+
+    @GetMapping("/evaluation/my-evaluations")
+    public Result<List<Evaluation>> getMyEvaluations() {
+        Long studentId = getCurrentUserId();
+        if (studentId == null) {
+            return Result.error("用户未登录");
+        }
+        List<Evaluation> evaluations = evaluationService.getEvaluationsByStudent(studentId);
+        return Result.success(evaluations);
+    }
+
+    @PostMapping("/evaluation/submit")
+    public Result<String> submitEvaluation(@RequestBody Evaluation evaluation) {
+        Long studentId = getCurrentUserId();
+        if (studentId == null) {
+            return Result.error("用户未登录");
+        }
+        try {
+            boolean result = evaluationService.submitEvaluation(evaluation, studentId);
+            return result ? Result.success("评价提交成功") : Result.error("评价提交失败");
+        } catch (Exception e) {
+            return Result.error(e.getMessage());
+        }
+    }
+
+    @GetMapping("/warning/list")
+    public Result<List<Warning>> getMyWarnings() {
+        Long studentId = getCurrentUserId();
+        if (studentId == null) {
+            return Result.error("用户未登录");
+        }
+        List<Warning> warnings = warningService.getWarningsByStudent(studentId);
+        return Result.success(warnings);
+    }
+
+    @GetMapping("/warning/unread-count")
+    public Result<Long> getUnreadCount() {
+        Long studentId = getCurrentUserId();
+        if (studentId == null) {
+            return Result.error("用户未登录");
+        }
+        Long count = warningService.getUnreadCount(studentId);
+        return Result.success(count);
+    }
+
+    @PostMapping("/warning/read/{id}")
+    public Result<String> markAsRead(@PathVariable Long id) {
+        boolean result = warningService.markAsRead(id);
+        return result ? Result.success("标记已读成功") : Result.error("标记已读失败");
+    }
+
+    @PostMapping("/warning/read-all")
+    public Result<String> markAllAsRead() {
+        Long studentId = getCurrentUserId();
+        if (studentId == null) {
+            return Result.error("用户未登录");
+        }
+        boolean result = warningService.markAllAsRead(studentId);
+        return result ? Result.success("全部标记已读成功") : Result.error("标记已读失败");
+    }
+
+    @PostMapping("/warning/dismiss/{id}")
+    public Result<String> dismissWarning(@PathVariable Long id) {
+        boolean result = warningService.dismissWarning(id);
+        return result ? Result.success("预警已解除") : Result.error("操作失败");
     }
 }

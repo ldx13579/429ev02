@@ -6,11 +6,13 @@ import com.edu.system.dto.AttendanceDTO;
 import com.edu.system.dto.GradeDTO;
 import com.edu.system.entity.Attendance;
 import com.edu.system.entity.Course;
+import com.edu.system.entity.Evaluation;
 import com.edu.system.entity.Grade;
 import com.edu.system.entity.Schedule;
 import com.edu.system.entity.StudentCourse;
 import com.edu.system.service.AttendanceService;
 import com.edu.system.service.CourseService;
+import com.edu.system.service.EvaluationService;
 import com.edu.system.service.GradeService;
 import com.edu.system.service.ScheduleService;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -19,6 +21,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDate;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -37,6 +40,9 @@ public class TeacherController {
 
     @Autowired
     private AttendanceService attendanceService;
+
+    @Autowired
+    private EvaluationService evaluationService;
 
     private Long getCurrentUserId() {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
@@ -159,5 +165,21 @@ public class TeacherController {
             @RequestParam LocalDate attendanceDate) {
         List<Attendance> attendances = attendanceService.getAttendanceByScheduleAndDate(scheduleId, attendanceDate);
         return Result.success(attendances);
+    }
+
+    @GetMapping("/evaluations/my-evaluations")
+    public Result<Map<String, Object>> getMyEvaluations() {
+        Long teacherId = getCurrentUserId();
+        if (teacherId == null) {
+            return Result.error("用户未登录");
+        }
+        
+        List<Evaluation> evaluations = evaluationService.getEvaluationsByTeacher(teacherId);
+        Double avgScore = evaluationService.getTeacherAvgScore(teacherId);
+        
+        Map<String, Object> result = new HashMap<>();
+        result.put("evaluations", evaluations);
+        result.put("avgScore", avgScore != null ? avgScore : 0.0);
+        return Result.success(result);
     }
 }

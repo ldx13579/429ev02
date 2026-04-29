@@ -4,11 +4,14 @@ import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.edu.system.entity.Evaluation;
 import com.edu.system.entity.Grade;
+import com.edu.system.entity.SelectCourseConfig;
 import com.edu.system.entity.StudentCourse;
-import com.edu.system.entity.User;
 import com.edu.system.mapper.EvaluationMapper;
 import com.edu.system.mapper.GradeMapper;
+import com.edu.system.mapper.SelectCourseConfigMapper;
 import com.edu.system.mapper.StudentCourseMapper;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -19,6 +22,8 @@ import java.util.List;
 @Service
 public class EvaluationService {
 
+    private static final Logger logger = LoggerFactory.getLogger(EvaluationService.class);
+
     @Autowired
     private EvaluationMapper evaluationMapper;
 
@@ -27,6 +32,19 @@ public class EvaluationService {
 
     @Autowired
     private GradeMapper gradeMapper;
+
+    @Autowired
+    private SelectCourseConfigMapper selectCourseConfigMapper;
+
+    public String getCurrentSemester() {
+        QueryWrapper<SelectCourseConfig> queryWrapper = new QueryWrapper<>();
+        queryWrapper.eq("status", 1).orderByDesc("create_time").last("LIMIT 1");
+        SelectCourseConfig config = selectCourseConfigMapper.selectOne(queryWrapper);
+        if (config != null && config.getSemester() != null) {
+            return config.getSemester();
+        }
+        return "2024-2025-2";
+    }
 
     public List<Evaluation> getEvaluationsByTeacher(Long teacherId) {
         return evaluationMapper.selectByTeacherIdWithDetail(teacherId);
@@ -58,21 +76,23 @@ public class EvaluationService {
         return evaluationMapper.selectPage(pageParam, queryWrapper);
     }
 
-    public List<StudentCourse> getEvaluableCourses(Long studentId, String semester) {
+    public List<StudentCourse> getEvaluableCourses(Long studentId) {
+        String currentSemester = getCurrentSemester();
+        logger.info("查询可评价课程 - 学生ID: {}, 当前学期: {}", studentId, currentSemester);
+        
         QueryWrapper<Grade> gradeWrapper = new QueryWrapper<>();
         gradeWrapper.eq("student_id", studentId)
                    .eq("status", 2);
-        if (semester != null && !semester.isEmpty()) {
-        }
         List<Grade> grades = gradeMapper.selectList(gradeWrapper);
         
         List<Long> gradedCourseIds = grades.stream()
                 .map(Grade::getCourseId)
+                .distinct()
                 .toList();
         
         QueryWrapper<Evaluation> evalWrapper = new QueryWrapper<>();
         evalWrapper.eq("student_id", studentId)
-                  .eq("semester", semester != null ? semester : "2024-2025-2");
+                  .eq("semester", currentSemester);
         List<Evaluation> evaluations = evaluationMapper.selectList(evalWrapper);
         
         List<Long> evaluatedCourseIds = evaluations.stream()
@@ -84,6 +104,7 @@ public class EvaluationService {
                 .toList();
         
         if (evaluableCourseIds.isEmpty()) {
+            logger.info("学生ID: {} 没有可评价的课程", studentId);
             return List.of();
         }
         
@@ -95,22 +116,34 @@ public class EvaluationService {
 
     @Transactional
     public boolean submitEvaluation(Evaluation evaluation, Long studentId) {
+        String currentSemester = getCurrentSemester();
+        evaluation.setSemester(currentSemester);
+        
+        logger.info("学生ID: {} 提交评价 - 课程ID: {}, 学期: {}", studentId, evaluation.getCourseId(), currentSemester);
+        
         QueryWrapper<Evaluation> existWrapper = new QueryWrapper<>();
         existWrapper.eq("student_id", studentId)
                    .eq("course_id", evaluation.getCourseId())
-                   .eq("semester", evaluation.getSemester());
-        if (evaluationMapper.selectOne(existWrapper) != null) {
-            throw new RuntimeException("您已对该课程进行过评价");
-        }
-
+                   .eq("semester", currentSemester);
+        Evaluation existEvaluation = evaluationMapper.selectOne(existWrapper);
+        
         if (evaluation.getScore() < 1 || evaluation.getScore() > 5) {
             throw new RuntimeException("评分必须在1-5分之间");
         }
-
+        
+        if (existEvaluation != null) {
+            existEvaluation.setScore(evaluation.getScore());
+            existEvaluation.setContent(evaluation.getContent());
+            existEvaluation.setUpdateTime(LocalDateTime.now());
+            logger.info("更新已有评价 - 评价ID: {}", existEvaluation.getId());
+            return evaluationMapper.updateById(existEvaluation) > 0;
+        }
+        
         evaluation.setStudentId(studentId);
         evaluation.setStatus(1);
         evaluation.setCreateTime(LocalDateTime.now());
         
+        logger.info("创建新评价 - 学生ID: {}, 课程ID: {}", studentId, evaluation.getCourseId());
         return evaluationMapper.insert(evaluation) > 0;
     }
 

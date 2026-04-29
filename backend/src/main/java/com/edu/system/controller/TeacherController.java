@@ -15,6 +15,7 @@ import com.edu.system.service.CourseService;
 import com.edu.system.service.EvaluationService;
 import com.edu.system.service.GradeService;
 import com.edu.system.service.ScheduleService;
+import com.edu.system.service.WarningService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -43,6 +44,9 @@ public class TeacherController {
 
     @Autowired
     private EvaluationService evaluationService;
+
+    @Autowired
+    private WarningService warningService;
 
     private Long getCurrentUserId() {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
@@ -181,5 +185,16 @@ public class TeacherController {
         result.put("evaluations", evaluations);
         result.put("avgScore", avgScore != null ? avgScore : 0.0);
         return Result.success(result);
+    }
+
+    @GetMapping("/statistics/course")
+    public Result<Map<String, Object>> getCourseStatistics() {
+        Long teacherId = getCurrentUserId();
+        if (teacherId == null) {
+            return Result.error("用户未登录");
+        }
+        
+        Map<String, Object> statistics = warningService.getCourseStatisticsForTeacher(teacherId);
+        return Result.success(statistics);
     }
 }

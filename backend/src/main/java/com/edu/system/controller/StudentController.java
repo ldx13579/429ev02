@@ -131,13 +131,12 @@ public class StudentController {
     }
 
     @GetMapping("/evaluation/evaluable-courses")
-    public Result<List<StudentCourse>> getEvaluableCourses(
-            @RequestParam(required = false) String semester) {
+    public Result<List<StudentCourse>> getEvaluableCourses() {
         Long studentId = getCurrentUserId();
         if (studentId == null) {
             return Result.error("用户未登录");
         }
-        List<StudentCourse> courses = evaluationService.getEvaluableCourses(studentId, semester);
+        List<StudentCourse> courses = evaluationService.getEvaluableCourses(studentId);
         return Result.success(courses);
     }
 

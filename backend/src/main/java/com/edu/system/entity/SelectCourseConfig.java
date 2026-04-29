@@ -15,6 +15,7 @@ public class SelectCourseConfig {
     private String semester;
     private LocalDateTime startTime;
     private LocalDateTime endTime;
+    private LocalDateTime dropEndTime;
     private String description;
     private Integer status;
     private LocalDateTime createTime;

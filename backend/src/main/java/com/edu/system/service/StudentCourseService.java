@@ -27,17 +27,33 @@ public class StudentCourseService {
     @Autowired
     private SelectCourseConfigMapper selectCourseConfigMapper;
 
-    public boolean isInSelectTime() {
+    private SelectCourseConfig getCurrentConfig() {
         QueryWrapper<SelectCourseConfig> queryWrapper = new QueryWrapper<>();
         queryWrapper.eq("status", 1);
-        SelectCourseConfig config = selectCourseConfigMapper.selectOne(queryWrapper);
-        
+        return selectCourseConfigMapper.selectOne(queryWrapper);
+    }
+
+    public boolean isInSelectTime() {
+        SelectCourseConfig config = getCurrentConfig();
         if (config == null) {
             return false;
         }
         
         LocalDateTime now = LocalDateTime.now();
         return now.isAfter(config.getStartTime()) && now.isBefore(config.getEndTime());
+    }
+
+    public boolean isInDropTime() {
+        SelectCourseConfig config = getCurrentConfig();
+        if (config == null) {
+            return false;
+        }
+        
+        LocalDateTime now = LocalDateTime.now();
+        if (config.getDropEndTime() != null) {
+            return now.isBefore(config.getDropEndTime());
+        }
+        return now.isBefore(config.getEndTime());
     }
 
     @Transactional
@@ -58,7 +74,7 @@ public class StudentCourseService {
         }
 
         if (course.getSelectedCount() >= course.getMaxStudents()) {
-            throw new RuntimeException("课程人数已满");
+            throw new RuntimeException("课程人数已满，无法选课");
         }
 
         StudentCourse studentCourse = new StudentCourse();
@@ -71,7 +87,8 @@ public class StudentCourseService {
         
         if (result > 0) {
             UpdateWrapper<Course> updateWrapper = new UpdateWrapper<>();
-            updateWrapper.eq("id", courseId).setSql("selected_count = selected_count + 1");
+            updateWrapper.eq("id", courseId)
+                    .setSql("selected_count = selected_count + 1");
             courseMapper.update(null, updateWrapper);
             return true;
         }
@@ -81,8 +98,8 @@ public class StudentCourseService {
 
     @Transactional
     public boolean dropCourse(Long studentId, Long courseId) {
-        if (!isInSelectTime()) {
-            throw new RuntimeException("不在退课时间范围内");
+        if (!isInDropTime()) {
+            throw new RuntimeException("已过退课截止时间，无法退课");
         }
 
         QueryWrapper<StudentCourse> queryWrapper = new QueryWrapper<>();
@@ -98,7 +115,8 @@ public class StudentCourseService {
         
         if (result > 0) {
             UpdateWrapper<Course> updateWrapper = new UpdateWrapper<>();
-            updateWrapper.eq("id", courseId).setSql("selected_count = selected_count - 1");
+            updateWrapper.eq("id", courseId)
+                    .setSql("selected_count = selected_count - 1");
             courseMapper.update(null, updateWrapper);
             return true;
         }

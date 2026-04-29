@@ -3,8 +3,10 @@ package com.edu.system.service;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.edu.system.dto.GradeDTO;
+import com.edu.system.entity.Course;
 import com.edu.system.entity.Grade;
 import com.edu.system.entity.StudentCourse;
+import com.edu.system.mapper.CourseMapper;
 import com.edu.system.mapper.GradeMapper;
 import com.edu.system.mapper.StudentCourseMapper;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -23,6 +25,9 @@ public class GradeService {
 
     @Autowired
     private StudentCourseMapper studentCourseMapper;
+
+    @Autowired
+    private CourseMapper courseMapper;
 
     private BigDecimal calculateGPA(BigDecimal totalScore) {
         if (totalScore == null) return null;
@@ -51,8 +56,20 @@ public class GradeService {
                 .setScale(2, RoundingMode.HALF_UP);
     }
 
+    public boolean isTeacherOfCourse(Long teacherId, Long courseId) {
+        Course course = courseMapper.selectById(courseId);
+        if (course == null) {
+            return false;
+        }
+        return teacherId.equals(course.getTeacherId());
+    }
+
     @Transactional
-    public boolean saveGrade(GradeDTO gradeDTO) {
+    public boolean saveGrade(GradeDTO gradeDTO, Long currentTeacherId) {
+        if (currentTeacherId != null && !isTeacherOfCourse(currentTeacherId, gradeDTO.getCourseId())) {
+            throw new RuntimeException("您不是该课程的任课教师，无法录入成绩");
+        }
+
         QueryWrapper<Grade> queryWrapper = new QueryWrapper<>();
         queryWrapper.eq("student_id", gradeDTO.getStudentId())
                 .eq("course_id", gradeDTO.getCourseId());
@@ -86,7 +103,11 @@ public class GradeService {
     }
 
     @Transactional
-    public boolean submitGrades(Long courseId) {
+    public boolean submitGrades(Long courseId, Long currentTeacherId) {
+        if (currentTeacherId != null && !isTeacherOfCourse(currentTeacherId, courseId)) {
+            throw new RuntimeException("您不是该课程的任课教师，无法提交成绩");
+        }
+
         UpdateWrapper<Grade> updateWrapper = new UpdateWrapper<>();
         updateWrapper.eq("course_id", courseId).eq("status", 1).set("status", 2);
         return gradeMapper.update(null, updateWrapper) > 0;

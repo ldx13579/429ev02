@@ -126,6 +126,7 @@ CREATE TABLE IF NOT EXISTS `attendance` (
     `remark` VARCHAR(255) COMMENT '备注',
     `create_time` DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     `update_time` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    UNIQUE KEY `uk_attendance_unique` (`schedule_id`, `student_id`, `attendance_date`, `section`),
     INDEX `idx_schedule_id` (`schedule_id`),
     INDEX `idx_student_id` (`student_id`),
     INDEX `idx_course_id` (`course_id`),
@@ -139,6 +140,7 @@ CREATE TABLE IF NOT EXISTS `select_course_config` (
     `semester` VARCHAR(50) NOT NULL COMMENT '学期',
     `start_time` DATETIME NOT NULL COMMENT '选课开始时间',
     `end_time` DATETIME NOT NULL COMMENT '选课结束时间',
+    `drop_end_time` DATETIME COMMENT '退课截止时间',
     `description` VARCHAR(255) COMMENT '描述',
     `status` TINYINT DEFAULT 1 COMMENT '状态：1-启用, 0-禁用',
     `create_time` DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
@@ -180,5 +182,5 @@ INSERT INTO `course` (`course_code`, `course_name`, `teacher_id`, `credits`, `to
 ('MA102', '线性代数', 4, 3.0, 48, '数学学院', 60, 0, 1);
 
 -- 初始化数据 - 选课时间配置
-INSERT INTO `select_course_config` (`semester`, `start_time`, `end_time`, `description`, `status`) VALUES
-('2024-2025-2', '2024-09-01 00:00:00', '2025-08-30 23:59:59', '2024-2025学年第二学期选课', 1);
+INSERT INTO `select_course_config` (`semester`, `start_time`, `end_time`, `drop_end_time`, `description`, `status`) VALUES
+('2024-2025-2', '2024-09-01 00:00:00', '2025-08-30 23:59:59', '2025-09-15 23:59:59', '2024-2025学年第二学期选课', 1);

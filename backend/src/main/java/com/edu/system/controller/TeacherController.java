@@ -76,8 +76,9 @@ public class TeacherController {
 
     @PostMapping("/grade/save")
     public Result<String> saveGrade(@RequestBody GradeDTO gradeDTO) {
+        Long teacherId = getCurrentUserId();
         try {
-            boolean result = gradeService.saveGrade(gradeDTO);
+            boolean result = gradeService.saveGrade(gradeDTO, teacherId);
             return result ? Result.success("成绩保存成功") : Result.error("成绩保存失败");
         } catch (Exception e) {
             return Result.error(e.getMessage());
@@ -86,8 +87,9 @@ public class TeacherController {
 
     @PostMapping("/grade/submit/{courseId}")
     public Result<String> submitGrades(@PathVariable Long courseId) {
+        Long teacherId = getCurrentUserId();
         try {
-            boolean result = gradeService.submitGrades(courseId);
+            boolean result = gradeService.submitGrades(courseId, teacherId);
             return result ? Result.success("成绩提交成功") : Result.error("成绩提交失败");
         } catch (Exception e) {
             return Result.error(e.getMessage());
@@ -108,8 +110,9 @@ public class TeacherController {
 
     @PostMapping("/attendance/save")
     public Result<String> saveAttendance(@RequestBody AttendanceDTO attendanceDTO) {
+        Long teacherId = getCurrentUserId();
         try {
-            boolean result = attendanceService.saveAttendance(attendanceDTO);
+            boolean result = attendanceService.saveAttendance(attendanceDTO, teacherId);
             return result ? Result.success("考勤记录保存成功") : Result.error("考勤记录保存失败");
         } catch (Exception e) {
             return Result.error(e.getMessage());
@@ -118,8 +121,9 @@ public class TeacherController {
 
     @PostMapping("/attendance/batch-save")
     public Result<String> batchSaveAttendance(@RequestBody List<AttendanceDTO> attendanceList) {
+        Long teacherId = getCurrentUserId();
         try {
-            boolean result = attendanceService.batchSaveAttendance(attendanceList);
+            boolean result = attendanceService.batchSaveAttendance(attendanceList, teacherId);
             return result ? Result.success("批量考勤保存成功") : Result.error("批量考勤保存失败");
         } catch (Exception e) {
             return Result.error(e.getMessage());

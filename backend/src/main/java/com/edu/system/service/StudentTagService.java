@@ -50,6 +50,12 @@ public class StudentTagService {
     @Autowired
     private CourseMapper courseMapper;
 
+    @Autowired
+    private NotificationMapper notificationMapper;
+
+    @Autowired
+    private StudentCourseMapper studentCourseMapper;
+
     public List<StudentTag> getTagsByStudent(Long studentId) {
         return studentTagMapper.selectByStudentIdWithDetail(studentId);
     }
@@ -194,6 +200,8 @@ public class StudentTagService {
             
             studentTagMapper.insert(tag);
             logger.info("为学生ID: {} 课程ID: {} 创建连续缺课标签", studentId, courseId);
+            
+            sendTagNotification(tag, courseId);
             return tag;
         }
         
@@ -247,6 +255,8 @@ public class StudentTagService {
             
             studentTagMapper.insert(tag);
             logger.info("为学生ID: {} 课程ID: {} 创建作业迟交标签", studentId, courseId);
+            
+            sendTagNotification(tag, courseId);
             return tag;
         }
         
@@ -286,6 +296,8 @@ public class StudentTagService {
             
             studentTagMapper.insert(tag);
             logger.info("为学生ID: {} 课程ID: {} 创建成绩预警标签", studentId, courseId);
+            
+            sendTagNotification(tag, courseId);
             return tag;
         }
         
@@ -312,7 +324,105 @@ public class StudentTagService {
         
         studentTagMapper.insert(tag);
         logger.info("为学生ID: {} 创建多问题学生标签", studentId);
+        
+        sendMultipleIssuesTagNotification(tag, studentId);
         return tag;
+    }
+
+    private void sendTagNotification(StudentTag tag, Long courseId) {
+        Course course = courseMapper.selectById(courseId);
+        if (course == null || course.getTeacherId() == null) {
+            return;
+        }
+        
+        User student = userMapper.selectById(tag.getStudentId());
+        String studentName = student != null ? student.getName() : "学生";
+        
+        String levelText = getLevelText(tag.getTagLevel());
+        
+        Notification notification = new Notification();
+        notification.setTeacherId(course.getTeacherId());
+        notification.setStudentId(tag.getStudentId());
+        notification.setCourseId(courseId);
+        notification.setStudentTagId(tag.getId());
+        notification.setNotificationType("TAG");
+        notification.setTitle(levelText + "：" + studentName + " " + tag.getTagName());
+        notification.setContent("学生：" + studentName + 
+            "，标签：" + tag.getTagName() + 
+            "，级别：" + levelText + 
+            "，详情：" + (tag.getDescription() != null ? tag.getDescription() : "") +
+            "，相关数值：" + (tag.getRelatedValue() != null ? tag.getRelatedValue() : "");
+        notification.setTagCode(tag.getTagCode());
+        notification.setTagName(tag.getTagName());
+        notification.setIsRead(0);
+        notification.setStatus(1);
+        notification.setCreateTime(LocalDateTime.now());
+        
+        notificationMapper.insert(notification);
+        
+        tag.setIsNotified(1);
+        studentTagMapper.updateById(tag);
+        
+        logger.info("已为教师ID: {} 发送标签通知，标签ID: {}", course.getTeacherId(), tag.getId());
+    }
+
+    private void sendMultipleIssuesTagNotification(StudentTag tag, Long studentId) {
+        QueryWrapper<StudentCourse> studentCourseQuery = new QueryWrapper<>();
+        studentCourseQuery.eq("student_id", studentId);
+        List<StudentCourse> studentCourses = studentCourseMapper.selectList(studentCourseQuery);
+        
+        Set<Long> teacherIds = new HashSet<>();
+        
+        if (studentCourses != null && !studentCourses.isEmpty()) {
+            for (StudentCourse sc : studentCourses) {
+                Course course = courseMapper.selectById(sc.getCourseId());
+                if (course != null && course.getTeacherId() != null) {
+                    teacherIds.add(course.getTeacherId());
+                }
+            }
+        }
+        
+        if (teacherIds.isEmpty()) {
+            logger.warn("学生ID: {} 没有找到关联的教师，跳过多问题学生标签通知", studentId);
+            tag.setIsNotified(1);
+            studentTagMapper.updateById(tag);
+            return;
+        }
+        
+        User student = userMapper.selectById(studentId);
+        String studentName = student != null ? student.getName() : "学生";
+        
+        for (Long teacherId : teacherIds) {
+            Notification notification = new Notification();
+            notification.setTeacherId(teacherId);
+            notification.setStudentId(studentId);
+            notification.setCourseId(null);
+            notification.setStudentTagId(tag.getId());
+            notification.setNotificationType("TAG");
+            notification.setTitle("紧急：" + studentName + " 多问题学生标签");
+            notification.setContent("学生：" + studentName + 
+                "被标记为多问题学生，存在 " + tag.getRelatedValue() + " 个学习问题，需要重点关注。");
+            notification.setTagCode(tag.getTagCode());
+            notification.setTagName(tag.getTagName());
+            notification.setIsRead(0);
+            notification.setStatus(1);
+            notification.setCreateTime(LocalDateTime.now());
+            
+            notificationMapper.insert(notification);
+            logger.info("已为教师ID: {} 发送多问题学生标签通知，学生ID: {}", teacherId, studentId);
+        }
+        
+        tag.setIsNotified(1);
+        studentTagMapper.updateById(tag);
+    }
+
+    private String getLevelText(String tagLevel) {
+        if ("URGENT".equals(tagLevel)) {
+            return "紧急预警";
+        } else if ("IMPORTANT".equals(tagLevel)) {
+            return "重要预警";
+        }
+        return "一般预警";
     }
 
     private boolean tagExists(Long studentId, Long courseId, String tagCode) {

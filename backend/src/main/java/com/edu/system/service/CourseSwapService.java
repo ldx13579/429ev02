@@ -1,7 +1,6 @@
 package com.edu.system.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
-import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.edu.system.entity.*;
 import com.edu.system.mapper.*;
@@ -24,6 +23,9 @@ public class CourseSwapService {
     public static final int STATUS_REJECTED = 2;
     public static final int STATUS_CANCELLED = 3;
 
+    public static final String EXCEPTION_TYPE_SWAP = "SWAP";
+    public static final String EXCEPTION_TYPE_CANCEL = "CANCEL";
+
     @Autowired
     private CourseSwapApplyMapper courseSwapApplyMapper;
 
@@ -40,7 +42,10 @@ public class CourseSwapService {
     private CourseMapper courseMapper;
 
     @Autowired
-    private AttendanceMapper attendanceMapper;
+    private ScheduleExceptionMapper scheduleExceptionMapper;
+
+    @Autowired
+    private NotificationMapper notificationMapper;
 
     public List<CourseSwapApply> getPendingApplies() {
         return courseSwapApplyMapper.selectByStatusWithDetail(STATUS_PENDING);
@@ -66,13 +71,19 @@ public class CourseSwapService {
     }
 
     public CourseSwapApply getApplyById(Long applyId) {
-        List<CourseSwapApply> applies = courseSwapApplyMapper.selectByStatusWithDetail(null);
-        for (CourseSwapApply apply : applies) {
-            if (apply.getId().equals(applyId)) {
-                return apply;
-            }
-        }
-        return null;
+        return courseSwapApplyMapper.selectById(applyId);
+    }
+
+    public List<ScheduleException> getScheduleExceptionsByTeacher(Long teacherId) {
+        return scheduleExceptionMapper.selectByTeacherIdWithDetail(teacherId);
+    }
+
+    public List<ScheduleException> getScheduleExceptionsByApply(Long applyId) {
+        return scheduleExceptionMapper.selectByApplyIdWithDetail(applyId);
+    }
+
+    public List<ScheduleException> getScheduleExceptionsByOriginalSchedule(Long scheduleId) {
+        return scheduleExceptionMapper.selectByOriginalScheduleIdWithDetail(scheduleId);
     }
 
     @Transactional
@@ -86,12 +97,33 @@ public class CourseSwapService {
             throw new RuntimeException("您不是该课程的任课教师，无法申请调课");
         }
         
-        Map<String, Object> conflictCheck = checkConflict(
+        if (apply.getStartWeek() == null) {
+            apply.setStartWeek(1);
+        }
+        if (apply.getEndWeek() == null) {
+            apply.setEndWeek(20);
+        }
+        
+        if (apply.getStartWeek() > apply.getEndWeek()) {
+            throw new RuntimeException("开始周次不能大于结束周次");
+        }
+        
+        if (apply.getTargetStartSection() > apply.getTargetEndSection()) {
+            throw new RuntimeException("开始节次不能大于结束节次");
+        }
+        
+        if (apply.getTargetClassroomId() == null) {
+            apply.setTargetClassroomId(originalSchedule.getClassroomId());
+        }
+        
+        Map<String, Object> conflictCheck = checkConflictForException(
             apply.getTargetWeekday(),
             apply.getTargetStartSection(),
             apply.getTargetEndSection(),
             apply.getTargetClassroomId(),
             apply.getTeacherId(),
+            apply.getStartWeek(),
+            apply.getEndWeek(),
             apply.getOriginalScheduleId()
         );
         
@@ -105,12 +137,16 @@ public class CourseSwapService {
         
         courseSwapApplyMapper.insert(apply);
         
-        logger.info("教师ID: {} 提交了调课申请，申请ID: {}", apply.getTeacherId(), apply.getId());
+        logger.info("教师ID: {} 提交了调课申请，申请ID: {}，生效周次: {}-{}", 
+            apply.getTeacherId(), apply.getId(), apply.getStartWeek(), apply.getEndWeek());
+        
         return apply;
     }
 
-    public Map<String, Object> checkConflict(Integer weekday, Integer startSection, Integer endSection,
-                                              Long classroomId, Long teacherId, Long excludeScheduleId) {
+    private Map<String, Object> checkConflictForException(Integer weekday, Integer startSection, Integer endSection,
+                                                          Long classroomId, Long teacherId,
+                                                          Integer startWeek, Integer endWeek,
+                                                          Long excludeScheduleId) {
         Map<String, Object> result = new HashMap<>();
         result.put("hasConflict", false);
         result.put("message", "");
@@ -118,26 +154,67 @@ public class CourseSwapService {
         StringBuilder conflicts = new StringBuilder();
         boolean hasConflict = false;
         
-        if (classroomId != null) {
-            List<Schedule> classroomConflicts = findConflictingSchedules(null, classroomId, weekday, startSection, endSection, excludeScheduleId);
-            if (!classroomConflicts.isEmpty()) {
-                hasConflict = true;
-                conflicts.append("教室冲突；");
-            }
+        List<ScheduleException> existingExceptions = findConflictingExceptions(
+            teacherId, classroomId, weekday, startSection, endSection,
+            startWeek, endWeek, excludeScheduleId
+        );
+        
+        if (!existingExceptions.isEmpty()) {
+            hasConflict = true;
+            conflicts.append("目标时段存在调课冲突；");
         }
         
-        if (teacherId != null) {
-            List<Schedule> teacherConflicts = findConflictingSchedules(teacherId, null, weekday, startSection, endSection, excludeScheduleId);
-            if (!teacherConflicts.isEmpty()) {
-                hasConflict = true;
-                conflicts.append("教师时间冲突；");
-            }
+        List<Schedule> scheduleConflicts = findConflictingSchedules(
+            teacherId, classroomId, weekday, startSection, endSection, excludeScheduleId
+        );
+        
+        if (!scheduleConflicts.isEmpty()) {
+            hasConflict = true;
+            conflicts.append("目标时段存在原排课冲突；");
         }
         
         result.put("hasConflict", hasConflict);
         result.put("message", conflicts.toString());
         
         return result;
+    }
+
+    private List<ScheduleException> findConflictingExceptions(Long teacherId, Long classroomId,
+                                                            Integer weekday, Integer startSection, Integer endSection,
+                                                            Integer startWeek, Integer endWeek,
+                                                            Long excludeScheduleId) {
+        List<ScheduleException> allExceptions = new ArrayList<>();
+        
+        if (teacherId != null);
+        QueryWrapper<ScheduleException> teacherQuery = new QueryWrapper<>();
+        teacherQuery.eq("teacher_id", teacherId)
+                    .eq("weekday", weekday)
+                    .eq("status", 1);
+        if (excludeScheduleId != null) {
+            teacherQuery.ne("original_schedule_id", excludeScheduleId);
+        }
+        allExceptions.addAll(scheduleExceptionMapper.selectList(teacherQuery));
+        
+        if (classroomId != null) {
+            QueryWrapper<ScheduleException> classroomQuery = new QueryWrapper<>();
+            classroomQuery.eq("classroom_id", classroomId)
+                         .eq("weekday", weekday)
+                         .eq("status", 1);
+            if (excludeScheduleId != null) {
+                classroomQuery.ne("original_schedule_id", excludeScheduleId);
+            }
+            allExceptions.addAll(scheduleExceptionMapper.selectList(classroomQuery));
+        }
+        
+        List<ScheduleException> conflicts = new ArrayList<>();
+        for (ScheduleException exception : allExceptions) {
+            if (isTimeOverlap(exception.getStartSection(), exception.getEndSection(), startSection, endSection)
+                && isWeekOverlap(exception.getStartWeek(), exception.getEndWeek(), startWeek, endWeek)) {
+                conflicts.add(exception);
+            }
+        }
+        
+        return conflicts;
     }
 
     private List<Schedule> findConflictingSchedules(Long teacherId, Long classroomId,
@@ -160,10 +237,7 @@ public class CourseSwapService {
         
         List<Schedule> conflicts = new ArrayList<>();
         for (Schedule schedule : allSchedules) {
-            if (isTimeOverlap(
-                schedule.getStartSection(), schedule.getEndSection(),
-                startSection, endSection
-            )) {
+            if (isTimeOverlap(schedule.getStartSection(), schedule.getEndSection(), startSection, endSection)) {
                 conflicts.add(schedule);
             }
         }
@@ -173,6 +247,10 @@ public class CourseSwapService {
 
     private boolean isTimeOverlap(Integer s1Start, Integer s1End, Integer s2Start, Integer s2End) {
         return !(s1End < s2Start || s2End < s1Start);
+    }
+
+    private boolean isWeekOverlap(Integer w1Start, Integer w1End, Integer w2Start, Integer w2End) {
+        return !(w1End < w2Start || w2End < w1Start);
     }
 
     @Transactional
@@ -186,12 +264,14 @@ public class CourseSwapService {
             throw new RuntimeException("该申请已被处理，无法重复审核");
         }
         
-        Map<String, Object> conflictCheck = checkConflict(
+        Map<String, Object> conflictCheck = checkConflictForException(
             apply.getTargetWeekday(),
             apply.getTargetStartSection(),
             apply.getTargetEndSection(),
             apply.getTargetClassroomId(),
             apply.getTeacherId(),
+            apply.getStartWeek(),
+            apply.getEndWeek(),
             apply.getOriginalScheduleId()
         );
         
@@ -204,17 +284,26 @@ public class CourseSwapService {
             throw new RuntimeException("原排课不存在");
         }
         
-        UpdateWrapper<Schedule> scheduleUpdate = new UpdateWrapper<>();
-        scheduleUpdate.eq("id", apply.getOriginalScheduleId())
-                     .set("weekday", apply.getTargetWeekday())
-                     .set("start_section", apply.getTargetStartSection())
-                     .set("end_section", apply.getTargetEndSection());
+        Long classroomId = apply.getTargetClassroomId() != null 
+            ? apply.getTargetClassroomId() 
+            : originalSchedule.getClassroomId();
         
-        if (apply.getTargetClassroomId() != null) {
-            scheduleUpdate.set("classroom_id", apply.getTargetClassroomId());
-        }
+        ScheduleException exception = new ScheduleException();
+        exception.setOriginalScheduleId(apply.getOriginalScheduleId());
+        exception.setCourseSwapApplyId(applyId);
+        exception.setCourseId(originalSchedule.getCourseId());
+        exception.setTeacherId(apply.getTeacherId());
+        exception.setClassroomId(classroomId);
+        exception.setWeekday(apply.getTargetWeekday());
+        exception.setStartSection(apply.getTargetStartSection());
+        exception.setEndSection(apply.getTargetEndSection());
+        exception.setStartWeek(apply.getStartWeek());
+        exception.setEndWeek(apply.getEndWeek());
+        exception.setExceptionType(EXCEPTION_TYPE_SWAP);
+        exception.setStatus(1);
+        exception.setCreateTime(LocalDateTime.now());
         
-        scheduleMapper.update(null, scheduleUpdate);
+        scheduleExceptionMapper.insert(exception);
         
         apply.setStatus(STATUS_APPROVED);
         apply.setReviewerId(reviewerId);
@@ -222,9 +311,50 @@ public class CourseSwapService {
         apply.setReviewTime(LocalDateTime.now());
         courseSwapApplyMapper.updateById(apply);
         
-        logger.info("调课申请ID: {} 已通过审核，原排课已更新", applyId);
+        sendCourseSwapNotification(apply, originalSchedule);
+        
+        logger.info("调课申请ID: {} 已通过审核，创建调课例外ID: {}", applyId, exception.getId());
         
         return apply;
+    }
+
+    private void sendCourseSwapNotification(CourseSwapApply apply, Schedule originalSchedule) {
+        Course course = courseMapper.selectById(originalSchedule.getCourseId());
+        
+        Notification notification = new Notification();
+        notification.setTeacherId(apply.getTeacherId());
+        notification.setCourseId(originalSchedule.getCourseId());
+        notification.setNotificationType("COURSE_SWAP");
+        notification.setTitle("调课申请已批准");
+        
+        String content = String.format(
+            "您的调课申请已批准：%s（周%s 第%s-%s节，教室%s）调整为：周%s 第%s-%s节，教室%s。生效周次：第%s-%s周。",
+            course != null ? course.getCourseName() : "课程",
+            getWeekdayName(originalSchedule.getWeekday()),
+            originalSchedule.getStartSection(),
+            originalSchedule.getEndSection(),
+            originalSchedule.getEndSection(),
+            getWeekdayName(apply.getTargetWeekday()),
+            apply.getTargetStartSection(),
+            apply.getTargetEndSection(),
+            apply.getTargetClassroomId() != null ? apply.getTargetClassroomId() : originalSchedule.getClassroomId(),
+            apply.getStartWeek(),
+            apply.getEndWeek()
+        );
+        
+        notification.setContent(content);
+        notification.setIsRead(0);
+        notification.setStatus(1);
+        notification.setCreateTime(LocalDateTime.now());
+        
+        notificationMapper.insert(notification);
+        
+        logger.info("已为教师ID: {} 发送调课通知", apply.getTeacherId());
+    }
+
+    private String getWeekdayName(Integer weekday) {
+        String[] weekdays = {"", "周一", "周二", "周三", "周四", "周五", "周六", "周日"};
+        return weekday != null && weekday >= 1 && weekday <= 7 ? weekdays[weekday] : "";
     }
 
     @Transactional
@@ -272,7 +402,30 @@ public class CourseSwapService {
         return apply;
     }
 
-    public List<Classroom> getAvailableClassrooms(Integer weekday, Integer startSection, Integer endSection, Long excludeScheduleId) {
+    @Transactional
+    public boolean cancelScheduleException(Long exceptionId) {
+        ScheduleException exception = scheduleExceptionMapper.selectById(exceptionId);
+        if (exception == null) {
+            return false;
+        }
+        
+        exception.setStatus(0);
+        boolean result = scheduleExceptionMapper.updateById(exception) > 0;
+        
+        if (result && exception.getCourseSwapApplyId() != null) {
+            CourseSwapApply apply = courseSwapApplyMapper.selectById(exception.getCourseSwapApplyId());
+            if (apply != null) {
+                apply.setStatus(STATUS_CANCELLED);
+                courseSwapApplyMapper.updateById(apply);
+            }
+        }
+        
+        logger.info("调课例外ID: {} 已被撤销", exceptionId);
+        return result;
+    }
+
+    public List<Classroom> getAvailableClassrooms(Integer weekday, Integer startSection, Integer endSection, 
+                                                   Long excludeScheduleId) {
         List<Classroom> allClassrooms = classroomMapper.selectList(
             new QueryWrapper<Classroom>().eq("status", 1)
         );
@@ -284,10 +437,16 @@ public class CourseSwapService {
         List<Classroom> availableClassrooms = new ArrayList<>();
         
         for (Classroom classroom : allClassrooms) {
-            List<Schedule> conflicts = findConflictingSchedules(
+            List<ScheduleException> exceptionConflicts = findConflictingExceptions(
+                null, classroom.getId(), weekday, startSection, endSection,
+                1, 20, excludeScheduleId
+            );
+            
+            List<Schedule> scheduleConflicts = findConflictingSchedules(
                 null, classroom.getId(), weekday, startSection, endSection, excludeScheduleId
             );
-            if (conflicts.isEmpty()) {
+            
+            if (exceptionConflicts.isEmpty() && scheduleConflicts.isEmpty()) {
                 availableClassrooms.add(classroom);
             }
         }

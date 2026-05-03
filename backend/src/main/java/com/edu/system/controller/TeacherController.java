@@ -10,7 +10,9 @@ import com.edu.system.entity.Course;
 import com.edu.system.entity.CourseSwapApply;
 import com.edu.system.entity.Evaluation;
 import com.edu.system.entity.Grade;
+import com.edu.system.entity.Notification;
 import com.edu.system.entity.Schedule;
+import com.edu.system.entity.ScheduleException;
 import com.edu.system.entity.StudentCourse;
 import com.edu.system.entity.StudentTag;
 import com.edu.system.service.AttendanceService;
@@ -19,6 +21,7 @@ import com.edu.system.service.CourseService;
 import com.edu.system.service.CourseSwapService;
 import com.edu.system.service.EvaluationService;
 import com.edu.system.service.GradeService;
+import com.edu.system.service.NotificationMapper;
 import com.edu.system.service.ScheduleService;
 import com.edu.system.service.StudentTagService;
 import com.edu.system.service.WarningService;
@@ -28,6 +31,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -62,6 +66,9 @@ public class TeacherController {
 
     @Autowired
     private ClassroomService classroomService;
+
+    @Autowired
+    private NotificationMapper notificationMapper;
 
     private Long getCurrentUserId() {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
@@ -316,5 +323,70 @@ public class TeacherController {
             @RequestParam(required = false) Long excludeScheduleId) {
         List<Classroom> classrooms = courseSwapService.getAvailableClassrooms(weekday, startSection, endSection, excludeScheduleId);
         return Result.success(classrooms);
+    }
+
+    @GetMapping("/course-swap/exceptions")
+    public Result<List<ScheduleException>> getMyScheduleExceptions() {
+        Long teacherId = getCurrentUserId();
+        if (teacherId == null) {
+            return Result.error("用户未登录");
+        }
+        
+        List<ScheduleException> exceptions = courseSwapService.getScheduleExceptionsByTeacher(teacherId);
+        return Result.success(exceptions);
+    }
+
+    @GetMapping("/notifications")
+    public Result<List<Notification>> getMyNotifications() {
+        Long teacherId = getCurrentUserId();
+        if (teacherId == null) {
+            return Result.error("用户未登录");
+        }
+        
+        List<Notification> notifications = notificationMapper.selectByTeacherIdWithDetail(teacherId);
+        return Result.success(notifications);
+    }
+
+    @GetMapping("/notifications/unread-count")
+    public Result<Long> getUnreadNotificationCount() {
+        Long teacherId = getCurrentUserId();
+        if (teacherId == null) {
+            return Result.error("用户未登录");
+        }
+        
+        Long count = notificationMapper.countUnreadByTeacherId(teacherId);
+        return Result.success(count);
+    }
+
+    @PostMapping("/notifications/read/{id}")
+    public Result<String> markNotificationAsRead(@PathVariable Long id) {
+        Notification notification = notificationMapper.selectById(id);
+        if (notification == null) {
+            return Result.error("通知不存在");
+        }
+        
+        notification.setIsRead(1);
+        notification.setReadTime(LocalDateTime.now());
+        notificationMapper.updateById(notification);
+        
+        return Result.success("标记已读成功");
+    }
+
+    @PostMapping("/notifications/read-all")
+    public Result<String> markAllNotificationsAsRead() {
+        Long teacherId = getCurrentUserId();
+        if (teacherId == null) {
+            return Result.error("用户未登录");
+        }
+        
+        com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper<Notification> updateWrapper = 
+            new com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper<>();
+        updateWrapper.eq("teacher_id", teacherId)
+                    .eq("is_read", 0)
+                    .set("is_read", 1)
+                    .set("read_time", LocalDateTime.now());
+        notificationMapper.update(null, updateWrapper);
+        
+        return Result.success("全部标记已读成功");
     }
 }

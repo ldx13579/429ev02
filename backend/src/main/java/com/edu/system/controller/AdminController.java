@@ -8,12 +8,16 @@ import com.edu.system.entity.CourseSwapApply;
 import com.edu.system.entity.Evaluation;
 import com.edu.system.entity.MakeupExam;
 import com.edu.system.entity.MakeupExamStudent;
+import com.edu.system.entity.Notification;
 import com.edu.system.entity.Program;
 import com.edu.system.entity.ProgramCourse;
 import com.edu.system.entity.Schedule;
+import com.edu.system.entity.ScheduleException;
 import com.edu.system.entity.StudentTag;
 import com.edu.system.entity.User;
 import com.edu.system.entity.Warning;
+import com.edu.system.mapper.NotificationMapper;
+import com.edu.system.mapper.ScheduleExceptionMapper;
 import com.edu.system.service.ClassroomService;
 import com.edu.system.service.CourseService;
 import com.edu.system.service.CourseSwapService;
@@ -27,6 +31,7 @@ import com.edu.system.service.WarningService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -64,6 +69,12 @@ public class AdminController {
 
     @Autowired
     private CourseSwapService courseSwapService;
+
+    @Autowired
+    private ScheduleExceptionMapper scheduleExceptionMapper;
+
+    @Autowired
+    private NotificationMapper notificationMapper;
 
     @GetMapping("/users")
     public Result<Page<User>> getUserList(
@@ -502,5 +513,69 @@ public class AdminController {
     public Result<Map<String, Object>> getApplyStatistics() {
         Map<String, Object> stats = courseSwapService.getApplyStatistics(null);
         return Result.success(stats);
+    }
+
+    @GetMapping("/schedule-exceptions")
+    public Result<List<ScheduleException>> getAllScheduleExceptions(
+            @RequestParam(required = false) Long teacherId,
+            @RequestParam(required = false) Integer status) {
+        List<ScheduleException> exceptions;
+        if (teacherId != null) {
+            exceptions = courseSwapService.getScheduleExceptionsByTeacher(teacherId);
+        } else {
+            exceptions = scheduleExceptionMapper.selectList(null);
+        }
+        return Result.success(exceptions);
+    }
+
+    @GetMapping("/schedule-exceptions/{id}")
+    public Result<ScheduleException> getScheduleExceptionById(@PathVariable Long id) {
+        ScheduleException exception = scheduleExceptionMapper.selectById(id);
+        return Result.success(exception);
+    }
+
+    @GetMapping("/notifications")
+    public Result<List<Notification>> getAllNotifications(
+            @RequestParam(required = false) Long teacherId,
+            @RequestParam(required = false) String notificationType,
+            @RequestParam(required = false) Integer isRead) {
+        List<Notification> notifications;
+        if (teacherId != null) {
+            notifications = notificationMapper.selectByTeacherIdWithDetail(teacherId);
+        } else {
+            notifications = notificationMapper.selectList(null);
+        }
+        return Result.success(notifications);
+    }
+
+    @GetMapping("/notifications/statistics")
+    public Result<Map<String, Object>> getNotificationStatistics() {
+        Map<String, Object> stats = new HashMap<>();
+        Long total = notificationMapper.selectCount(null);
+        Long unread = notificationMapper.countUnreadByTeacherId(null);
+        
+        stats.put("total", total);
+        stats.put("unread", unread);
+        return Result.success(stats);
+    }
+
+    @PostMapping("/notifications/read/{id}")
+    public Result<String> markNotificationAsRead(@PathVariable Long id) {
+        Notification notification = notificationMapper.selectById(id);
+        if (notification == null) {
+            return Result.error("通知不存在");
+        }
+        
+        notification.setIsRead(1);
+        notification.setReadTime(LocalDateTime.now());
+        notificationMapper.updateById(notification);
+        
+        return Result.success("标记已读成功");
+    }
+
+    @DeleteMapping("/notifications/{id}")
+    public Result<String> deleteNotification(@PathVariable Long id) {
+        int result = notificationMapper.deleteById(id);
+        return result > 0 ? Result.success("删除成功") : Result.error("删除失败");
     }
 }

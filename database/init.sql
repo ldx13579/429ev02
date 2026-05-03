@@ -391,6 +391,8 @@ CREATE TABLE IF NOT EXISTS `course_swap_apply` (
     `target_start_section` INT NOT NULL COMMENT '目标开始节次',
     `target_end_section` INT NOT NULL COMMENT '目标结束节次',
     `target_classroom_id` BIGINT COMMENT '目标教室ID',
+    `start_week` INT NOT NULL DEFAULT 1 COMMENT '生效开始周次',
+    `end_week` INT NOT NULL DEFAULT 20 COMMENT '生效结束周次',
     `reason` TEXT NOT NULL COMMENT '调课原因',
     `applicant_id` BIGINT COMMENT '申请人ID（教学秘书或教师）',
     `reviewer_id` BIGINT COMMENT '审核人ID（教学秘书）',
@@ -404,6 +406,54 @@ CREATE TABLE IF NOT EXISTS `course_swap_apply` (
     INDEX `idx_teacher_id` (`teacher_id`),
     INDEX `idx_status` (`status`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='调课申请表';
+
+-- 排课例外表（存储临时调课记录，不覆盖原排课）
+CREATE TABLE IF NOT EXISTS `schedule_exception` (
+    `id` BIGINT PRIMARY KEY AUTO_INCREMENT COMMENT '例外记录ID',
+    `original_schedule_id` BIGINT NOT NULL COMMENT '原排课ID',
+    `course_swap_apply_id` BIGINT COMMENT '关联调课申请ID',
+    `course_id` BIGINT NOT NULL COMMENT '课程ID',
+    `teacher_id` BIGINT NOT NULL COMMENT '教师ID',
+    `classroom_id` BIGINT NOT NULL COMMENT '教室ID',
+    `weekday` INT NOT NULL COMMENT '星期几',
+    `start_section` INT NOT NULL COMMENT '开始节次',
+    `end_section` INT NOT NULL COMMENT '结束节次',
+    `start_week` INT NOT NULL COMMENT '生效开始周次',
+    `end_week` INT NOT NULL COMMENT '生效结束周次',
+    `exception_type` VARCHAR(20) NOT NULL DEFAULT 'SWAP' COMMENT '例外类型：SWAP-调课, CANCEL-停课',
+    `status` TINYINT DEFAULT 1 COMMENT '状态：1-有效, 0-已撤销',
+    `create_time` DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    `update_time` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    INDEX `idx_original_schedule_id` (`original_schedule_id`),
+    INDEX `idx_course_swap_apply_id` (`course_swap_apply_id`),
+    INDEX `idx_course_id` (`course_id`),
+    INDEX `idx_teacher_id` (`teacher_id`),
+    INDEX `idx_weekday` (`weekday`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='排课例外表';
+
+-- 通知表
+CREATE TABLE IF NOT EXISTS `notification` (
+    `id` BIGINT PRIMARY KEY AUTO_INCREMENT COMMENT '通知ID',
+    `teacher_id` BIGINT NOT NULL COMMENT '接收教师ID',
+    `student_id` BIGINT COMMENT '关联学生ID',
+    `course_id` BIGINT COMMENT '关联课程ID',
+    `student_tag_id` BIGINT COMMENT '关联学生标签ID',
+    `notification_type` VARCHAR(30) NOT NULL COMMENT '通知类型：TAG-标签通知, COURSE_SWAP-调课通知, SYSTEM-系统通知',
+    `title` VARCHAR(200) NOT NULL COMMENT '通知标题',
+    `content` TEXT COMMENT '通知内容',
+    `tag_code` VARCHAR(50) COMMENT '标签代码（标签通知专用）',
+    `tag_name` VARCHAR(100) COMMENT '标签名称（标签通知专用）',
+    `is_read` TINYINT DEFAULT 0 COMMENT '是否已读：1-是, 0-否',
+    `read_time` DATETIME COMMENT '阅读时间',
+    `status` TINYINT DEFAULT 1 COMMENT '状态：1-有效, 0-已删除',
+    `create_time` DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    `update_time` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    INDEX `idx_teacher_id` (`teacher_id`),
+    INDEX `idx_course_id` (`course_id`),
+    INDEX `idx_is_read` (`is_read`),
+    INDEX `idx_notification_type` (`notification_type`),
+    INDEX `idx_create_time` (`create_time`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='通知表';
 
 -- 初始化数据 - 作业示例
 INSERT INTO `homework` (`course_id`, `teacher_id`, `title`, `content`, `publish_time`, `deadline`, `total_score`) VALUES

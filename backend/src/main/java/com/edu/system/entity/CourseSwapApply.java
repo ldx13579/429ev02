@@ -19,6 +19,8 @@ public class CourseSwapApply {
     private Integer targetStartSection;
     private Integer targetEndSection;
     private Long targetClassroomId;
+    private Integer startWeek;
+    private Integer endWeek;
     private String reason;
     private Long applicantId;
     private Long reviewerId;

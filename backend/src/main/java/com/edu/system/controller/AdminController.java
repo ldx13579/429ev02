@@ -4,17 +4,24 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.edu.system.common.Result;
 import com.edu.system.entity.Classroom;
 import com.edu.system.entity.Course;
+import com.edu.system.entity.CourseSwapApply;
 import com.edu.system.entity.Evaluation;
+import com.edu.system.entity.MakeupExam;
+import com.edu.system.entity.MakeupExamStudent;
 import com.edu.system.entity.Program;
 import com.edu.system.entity.ProgramCourse;
 import com.edu.system.entity.Schedule;
+import com.edu.system.entity.StudentTag;
 import com.edu.system.entity.User;
 import com.edu.system.entity.Warning;
 import com.edu.system.service.ClassroomService;
 import com.edu.system.service.CourseService;
+import com.edu.system.service.CourseSwapService;
 import com.edu.system.service.EvaluationService;
+import com.edu.system.service.MakeupExamService;
 import com.edu.system.service.ProgramService;
 import com.edu.system.service.ScheduleService;
+import com.edu.system.service.StudentTagService;
 import com.edu.system.service.UserService;
 import com.edu.system.service.WarningService;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -48,6 +55,15 @@ public class AdminController {
 
     @Autowired
     private WarningService warningService;
+
+    @Autowired
+    private MakeupExamService makeupExamService;
+
+    @Autowired
+    private StudentTagService studentTagService;
+
+    @Autowired
+    private CourseSwapService courseSwapService;
 
     @GetMapping("/users")
     public Result<Page<User>> getUserList(
@@ -335,5 +351,156 @@ public class AdminController {
     public Result<String> runAutomaticWarningCheck() {
         warningService.runAutomaticWarningCheck();
         return Result.success("自动预警检查完成");
+    }
+
+    @GetMapping("/makeup/failed-list")
+    public Result<List<Map<String, Object>>> getFailedCoursesList() {
+        List<Map<String, Object>> failedList = makeupExamService.getFailedCoursesList();
+        return Result.success(failedList);
+    }
+
+    @PostMapping("/makeup/auto-generate")
+    public Result<Map<String, Object>> autoGenerateMakeupExams() {
+        Map<String, Object> result = makeupExamService.autoGenerateMakeupExams();
+        return Result.success(result);
+    }
+
+    @GetMapping("/makeup/exams")
+    public Result<List<MakeupExam>> getAllMakeupExams() {
+        List<MakeupExam> exams = makeupExamService.getAllMakeupExams();
+        return Result.success(exams);
+    }
+
+    @GetMapping("/makeup/exams/page")
+    public Result<Page<MakeupExam>> getMakeupExamPage(
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "10") int size,
+            @RequestParam(required = false) Long courseId) {
+        Page<MakeupExam> examPage = makeupExamService.getMakeupExamPage(page, size, courseId);
+        return Result.success(examPage);
+    }
+
+    @GetMapping("/makeup/exams/{courseId}")
+    public Result<List<MakeupExam>> getMakeupExamsByCourse(@PathVariable Long courseId) {
+        List<MakeupExam> exams = makeupExamService.getMakeupExamsByCourse(courseId);
+        return Result.success(exams);
+    }
+
+    @GetMapping("/makeup/students/{makeupExamId}")
+    public Result<List<MakeupExamStudent>> getMakeupStudents(@PathVariable Long makeupExamId) {
+        List<MakeupExamStudent> students = makeupExamService.getMakeupStudents(makeupExamId);
+        return Result.success(students);
+    }
+
+    @PutMapping("/makeup/score/{makeupExamStudentId}")
+    public Result<String> updateMakeupExamScore(
+            @PathVariable Long makeupExamStudentId,
+            @RequestParam java.math.BigDecimal makeupScore) {
+        boolean result = makeupExamService.updateMakeupExamScore(makeupExamStudentId, makeupScore);
+        return result ? Result.success("成绩更新成功") : Result.error("成绩更新失败");
+    }
+
+    @DeleteMapping("/makeup/exams/{makeupExamId}")
+    public Result<String> cancelMakeupExam(@PathVariable Long makeupExamId) {
+        boolean result = makeupExamService.cancelMakeupExam(makeupExamId);
+        return result ? Result.success("补考已取消") : Result.error("操作失败");
+    }
+
+    @GetMapping("/student-tags")
+    public Result<Page<StudentTag>> getStudentTagPage(
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "10") int size,
+            @RequestParam(required = false) Long studentId,
+            @RequestParam(required = false) Long courseId,
+            @RequestParam(required = false) String tagCode,
+            @RequestParam(required = false) Integer isActive) {
+        Page<StudentTag> tagPage = studentTagService.getTagPage(page, size, studentId, courseId, tagCode, isActive);
+        return Result.success(tagPage);
+    }
+
+    @GetMapping("/student-tags/student/{studentId}")
+    public Result<List<StudentTag>> getTagsByStudent(@PathVariable Long studentId) {
+        List<StudentTag> tags = studentTagService.getTagsByStudent(studentId);
+        return Result.success(tags);
+    }
+
+    @GetMapping("/student-tags/course/{courseId}")
+    public Result<List<StudentTag>> getTagsByCourse(@PathVariable Long courseId) {
+        List<StudentTag> tags = studentTagService.getTagsByCourse(courseId);
+        return Result.success(tags);
+    }
+
+    @PostMapping("/student-tags/check-all")
+    public Result<String> checkAndCreateTags() {
+        studentTagService.checkAndCreateTags();
+        return Result.success("学困生标签检查完成");
+    }
+
+    @PutMapping("/student-tags/dismiss/{tagId}")
+    public Result<String> dismissTag(@PathVariable Long tagId) {
+        boolean result = studentTagService.dismissTag(tagId);
+        return result ? Result.success("标签已解除") : Result.error("操作失败");
+    }
+
+    @GetMapping("/course-swap/pending")
+    public Result<List<CourseSwapApply>> getPendingApplies() {
+        List<CourseSwapApply> applies = courseSwapService.getPendingApplies();
+        return Result.success(applies);
+    }
+
+    @GetMapping("/course-swap")
+    public Result<Page<CourseSwapApply>> getApplyPage(
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "10") int size,
+            @RequestParam(required = false) Long teacherId,
+            @RequestParam(required = false) Integer status) {
+        Page<CourseSwapApply> applyPage = courseSwapService.getApplyPage(page, size, teacherId, status);
+        return Result.success(applyPage);
+    }
+
+    @GetMapping("/course-swap/{applyId}")
+    public Result<CourseSwapApply> getApplyById(@PathVariable Long applyId) {
+        CourseSwapApply apply = courseSwapService.getApplyById(applyId);
+        return Result.success(apply);
+    }
+
+    @PostMapping("/course-swap/approve/{applyId}")
+    public Result<CourseSwapApply> approveApply(
+            @PathVariable Long applyId,
+            @RequestParam(required = false) String reviewComment) {
+        try {
+            CourseSwapApply apply = courseSwapService.approveApply(applyId, null, reviewComment);
+            return Result.success(apply);
+        } catch (Exception e) {
+            return Result.error(e.getMessage());
+        }
+    }
+
+    @PostMapping("/course-swap/reject/{applyId}")
+    public Result<CourseSwapApply> rejectApply(
+            @PathVariable Long applyId,
+            @RequestParam(required = false) String reviewComment) {
+        try {
+            CourseSwapApply apply = courseSwapService.rejectApply(applyId, null, reviewComment);
+            return Result.success(apply);
+        } catch (Exception e) {
+            return Result.error(e.getMessage());
+        }
+    }
+
+    @GetMapping("/course-swap/available-classrooms")
+    public Result<List<Classroom>> getAvailableClassrooms(
+            @RequestParam(required = false) Integer weekday,
+            @RequestParam(required = false) Integer startSection,
+            @RequestParam(required = false) Integer endSection,
+            @RequestParam(required = false) Long excludeScheduleId) {
+        List<Classroom> classrooms = courseSwapService.getAvailableClassrooms(weekday, startSection, endSection, excludeScheduleId);
+        return Result.success(classrooms);
+    }
+
+    @GetMapping("/course-swap/statistics")
+    public Result<Map<String, Object>> getApplyStatistics() {
+        Map<String, Object> stats = courseSwapService.getApplyStatistics(null);
+        return Result.success(stats);
     }
 }

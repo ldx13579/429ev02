@@ -5,12 +5,16 @@ import com.edu.system.common.Result;
 import com.edu.system.entity.Course;
 import com.edu.system.entity.Evaluation;
 import com.edu.system.entity.Grade;
+import com.edu.system.entity.MakeupExamStudent;
 import com.edu.system.entity.StudentCourse;
+import com.edu.system.entity.StudentTag;
 import com.edu.system.entity.Warning;
 import com.edu.system.service.CourseService;
 import com.edu.system.service.EvaluationService;
 import com.edu.system.service.GradeService;
+import com.edu.system.service.MakeupExamService;
 import com.edu.system.service.StudentCourseService;
+import com.edu.system.service.StudentTagService;
 import com.edu.system.service.WarningService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.core.Authentication;
@@ -40,6 +44,12 @@ public class StudentController {
 
     @Autowired
     private WarningService warningService;
+
+    @Autowired
+    private MakeupExamService makeupExamService;
+
+    @Autowired
+    private StudentTagService studentTagService;
 
     private Long getCurrentUserId() {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
@@ -204,5 +214,27 @@ public class StudentController {
     public Result<String> dismissWarning(@PathVariable Long id) {
         boolean result = warningService.dismissWarning(id);
         return result ? Result.success("预警已解除") : Result.error("操作失败");
+    }
+
+    @GetMapping("/makeup/my-exams")
+    public Result<List<MakeupExamStudent>> getMyMakeupExams() {
+        Long studentId = getCurrentUserId();
+        if (studentId == null) {
+            return Result.error("用户未登录");
+        }
+        
+        List<MakeupExamStudent> makeupExams = makeupExamService.getStudentMakeups(studentId);
+        return Result.success(makeupExams);
+    }
+
+    @GetMapping("/student-tags/my-tags")
+    public Result<List<StudentTag>> getMyTags() {
+        Long studentId = getCurrentUserId();
+        if (studentId == null) {
+            return Result.error("用户未登录");
+        }
+        
+        List<StudentTag> tags = studentTagService.getTagsByStudent(studentId);
+        return Result.success(tags);
     }
 }

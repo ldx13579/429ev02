@@ -273,3 +273,154 @@ INSERT INTO `program_course` (`program_id`, `course_id`, `course_type`, `semeste
 (2, 1, 'MAJOR_REQUIRED', '第1学期', 1),
 (2, 2, 'MAJOR_REQUIRED', '第2学期', 2),
 (2, 3, 'MAJOR_REQUIRED', '第3学期', 3);
+
+-- 作业表
+CREATE TABLE IF NOT EXISTS `homework` (
+    `id` BIGINT PRIMARY KEY AUTO_INCREMENT COMMENT '作业ID',
+    `course_id` BIGINT NOT NULL COMMENT '课程ID',
+    `teacher_id` BIGINT NOT NULL COMMENT '教师ID',
+    `title` VARCHAR(200) NOT NULL COMMENT '作业标题',
+    `content` TEXT COMMENT '作业内容',
+    `publish_time` DATETIME NOT NULL COMMENT '发布时间',
+    `deadline` DATETIME NOT NULL COMMENT '截止时间',
+    `total_score` DECIMAL(5,2) DEFAULT 100.00 COMMENT '总分',
+    `status` TINYINT DEFAULT 1 COMMENT '状态：1-已发布, 0-已撤销',
+    `create_time` DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    `update_time` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    INDEX `idx_course_id` (`course_id`),
+    INDEX `idx_teacher_id` (`teacher_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='作业表';
+
+-- 作业提交表
+CREATE TABLE IF NOT EXISTS `homework_submit` (
+    `id` BIGINT PRIMARY KEY AUTO_INCREMENT COMMENT '提交记录ID',
+    `homework_id` BIGINT NOT NULL COMMENT '作业ID',
+    `student_id` BIGINT NOT NULL COMMENT '学生ID',
+    `submit_content` TEXT COMMENT '提交内容',
+    `submit_time` DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '提交时间',
+    `is_late` TINYINT DEFAULT 0 COMMENT '是否迟交：1-是, 0-否',
+    `score` DECIMAL(5,2) COMMENT '得分',
+    `feedback` TEXT COMMENT '教师评语',
+    `status` TINYINT DEFAULT 1 COMMENT '状态：1-已提交, 0-已撤回',
+    `create_time` DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    `update_time` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    UNIQUE KEY `uk_homework_student` (`homework_id`, `student_id`),
+    INDEX `idx_homework_id` (`homework_id`),
+    INDEX `idx_student_id` (`student_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='作业提交表';
+
+-- 期中成绩表
+CREATE TABLE IF NOT EXISTS `midterm_grade` (
+    `id` BIGINT PRIMARY KEY AUTO_INCREMENT COMMENT '期中成绩ID',
+    `student_id` BIGINT NOT NULL COMMENT '学生ID',
+    `course_id` BIGINT NOT NULL COMMENT '课程ID',
+    `score` DECIMAL(5,2) COMMENT '期中成绩',
+    `rank` INT COMMENT '班级排名',
+    `status` TINYINT DEFAULT 0 COMMENT '状态：0-未录入, 1-已录入, 2-已提交',
+    `create_time` DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    `update_time` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    UNIQUE KEY `uk_student_course` (`student_id`, `course_id`),
+    INDEX `idx_student_id` (`student_id`),
+    INDEX `idx_course_id` (`course_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='期中成绩表';
+
+-- 学生标签表
+CREATE TABLE IF NOT EXISTS `student_tag` (
+    `id` BIGINT PRIMARY KEY AUTO_INCREMENT COMMENT '标签ID',
+    `student_id` BIGINT NOT NULL COMMENT '学生ID',
+    `course_id` BIGINT COMMENT '课程ID（可为空，表示全局标签）',
+    `tag_code` VARCHAR(50) NOT NULL COMMENT '标签代码：CONTINUOUS_ABSENT-连续缺课, LATE_HOMEWORK-迟交作业, LOW_SCORE-低分预警',
+    `tag_name` VARCHAR(100) NOT NULL COMMENT '标签名称',
+    `tag_level` VARCHAR(20) DEFAULT 'NORMAL' COMMENT '标签级别：NORMAL-一般, IMPORTANT-重要, URGENT-紧急',
+    `description` TEXT COMMENT '标签描述',
+    `related_value` VARCHAR(50) COMMENT '相关数值',
+    `is_active` TINYINT DEFAULT 1 COMMENT '是否有效：1-有效, 0-已解除',
+    `is_notified` TINYINT DEFAULT 0 COMMENT '是否已通知教师：1-是, 0-否',
+    `start_time` DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '标签生效时间',
+    `end_time` DATETIME COMMENT '标签解除时间',
+    `create_time` DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    `update_time` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    INDEX `idx_student_id` (`student_id`),
+    INDEX `idx_course_id` (`course_id`),
+    INDEX `idx_tag_code` (`tag_code`),
+    INDEX `idx_is_active` (`is_active`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='学生标签表';
+
+-- 补考场次表
+CREATE TABLE IF NOT EXISTS `makeup_exam` (
+    `id` BIGINT PRIMARY KEY AUTO_INCREMENT COMMENT '补考ID',
+    `course_id` BIGINT NOT NULL COMMENT '课程ID',
+    `classroom_id` BIGINT COMMENT '教室ID',
+    `exam_date` DATE COMMENT '补考日期',
+    `start_section` INT COMMENT '开始节次',
+    `end_section` INT COMMENT '结束节次',
+    `total_students` INT DEFAULT 0 COMMENT '补考总人数',
+    `batch_number` INT DEFAULT 1 COMMENT '批次号（拆分时使用）',
+    `status` TINYINT DEFAULT 1 COMMENT '状态：1-已安排, 0-已取消',
+    `create_time` DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    `update_time` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    INDEX `idx_course_id` (`course_id`),
+    INDEX `idx_classroom_id` (`classroom_id`),
+    INDEX `idx_exam_date` (`exam_date`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='补考场次表';
+
+-- 补考学生关联表
+CREATE TABLE IF NOT EXISTS `makeup_exam_student` (
+    `id` BIGINT PRIMARY KEY AUTO_INCREMENT COMMENT 'ID',
+    `makeup_exam_id` BIGINT NOT NULL COMMENT '补考ID',
+    `student_id` BIGINT NOT NULL COMMENT '学生ID',
+    `course_id` BIGINT NOT NULL COMMENT '课程ID',
+    `original_score` DECIMAL(5,2) COMMENT '原成绩',
+    `makeup_score` DECIMAL(5,2) COMMENT '补考成绩',
+    `is_passed` TINYINT COMMENT '补考是否通过',
+    `status` TINYINT DEFAULT 1 COMMENT '状态：1-有效, 0-已取消',
+    `create_time` DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    `update_time` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    UNIQUE KEY `uk_makeup_student` (`makeup_exam_id`, `student_id`),
+    INDEX `idx_makeup_exam_id` (`makeup_exam_id`),
+    INDEX `idx_student_id` (`student_id`),
+    INDEX `idx_course_id` (`course_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='补考学生关联表';
+
+-- 调课申请表
+CREATE TABLE IF NOT EXISTS `course_swap_apply` (
+    `id` BIGINT PRIMARY KEY AUTO_INCREMENT COMMENT '申请ID',
+    `original_schedule_id` BIGINT NOT NULL COMMENT '原排课ID',
+    `teacher_id` BIGINT NOT NULL COMMENT '申请教师ID',
+    `target_weekday` INT NOT NULL COMMENT '目标星期几',
+    `target_start_section` INT NOT NULL COMMENT '目标开始节次',
+    `target_end_section` INT NOT NULL COMMENT '目标结束节次',
+    `target_classroom_id` BIGINT COMMENT '目标教室ID',
+    `reason` TEXT NOT NULL COMMENT '调课原因',
+    `applicant_id` BIGINT COMMENT '申请人ID（教学秘书或教师）',
+    `reviewer_id` BIGINT COMMENT '审核人ID（教学秘书）',
+    `review_comment` TEXT COMMENT '审核意见',
+    `status` TINYINT DEFAULT 0 COMMENT '状态：0-待审核, 1-已通过, 2-已拒绝, 3-已撤销',
+    `apply_time` DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '申请时间',
+    `review_time` DATETIME COMMENT '审核时间',
+    `create_time` DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    `update_time` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    INDEX `idx_original_schedule_id` (`original_schedule_id`),
+    INDEX `idx_teacher_id` (`teacher_id`),
+    INDEX `idx_status` (`status`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='调课申请表';
+
+-- 初始化数据 - 作业示例
+INSERT INTO `homework` (`course_id`, `teacher_id`, `title`, `content`, `publish_time`, `deadline`, `total_score`) VALUES
+(1, 2, '数据结构第一次作业', '请完成第一章课后习题', NOW(), DATE_ADD(NOW(), INTERVAL 7 DAY), 100.00),
+(1, 2, '数据结构第二次作业', '请完成第二章课后习题', NOW(), DATE_ADD(NOW(), INTERVAL 14 DAY), 100.00);
+
+-- 初始化数据 - 作业提交示例
+INSERT INTO `homework_submit` (`homework_id`, `student_id`, `submit_content`, `submit_time`, `is_late`, `score`) VALUES
+(1, 5, '已完成所有习题', NOW(), 0, 85.50),
+(1, 6, '已完成', DATE_ADD(NOW(), INTERVAL 2 DAY), 1, 70.00);
+
+-- 初始化数据 - 期中成绩示例
+INSERT INTO `midterm_grade` (`student_id`, `course_id`, `score`, `rank`, `status`) VALUES
+(5, 1, 55.00, 45, 2),
+(6, 1, 45.00, 48, 2),
+(7, 1, 90.00, 5, 2);
+
+-- 初始化数据 - 教学秘书用户
+INSERT INTO `user` (`username`, `password`, `name`, `role`, `department`, `status`) VALUES
+('sec1001', '$2a$10$N.zmdr9k7uOCQb376NoUnuTJ8iAt6Z5EHsM8lE9lBOsl7iAt6Z5E', '王秘书', 'SECRETARY', '计算机学院', 1);

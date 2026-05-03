@@ -45,9 +45,9 @@ public class SecurityConfig extends WebSecurityConfigurerAdapter {
             .authorizeRequests()
                 .antMatchers("/api/auth/login").permitAll()
                 .antMatchers("/api/auth/info").authenticated()
-                .antMatchers("/api/student/**").hasRole("STUDENT")
-                .antMatchers("/api/teacher/**").hasRole("TEACHER")
-                .antMatchers("/api/admin/**").hasRole("ADMIN")
+                .antMatchers("/api/student/**").hasAnyRole("STUDENT")
+                .antMatchers("/api/teacher/**").hasAnyRole("TEACHER")
+                .antMatchers("/api/admin/**").hasAnyRole("ADMIN", "SECRETARY")
                 .anyRequest().authenticated();
 
         http.addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
